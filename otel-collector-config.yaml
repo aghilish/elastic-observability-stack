@@ -1,0 +1,97 @@
+# OpenTelemetry Collector Configuration
+# Receives traces, metrics, and logs via OTLP and exports to Elasticsearch
+
+receivers:
+  # OTLP receiver accepts traces, metrics, and logs
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Host metrics receiver (optional - for collector self-monitoring)
+  hostmetrics:
+    collection_interval: 30s
+    scrapers:
+      cpu:
+      memory:
+      disk:
+
+processors:
+  # Batch processor for better throughput
+  batch:
+    timeout: 5s
+    send_batch_size: 1000
+    send_batch_max_size: 2000
+
+  # Resource processor for adding environment attributes
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: local
+        action: upsert
+      - key: service.namespace
+        value: development
+        action: upsert
+      - key: data_stream.dataset
+        value: "observability"
+        action: upsert
+
+  # Memory limiter to prevent OOM
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 100
+
+  # ElasticAPM processor (makes traces visible in Kibana APM UI)
+  elasticapm: {}
+
+  # Transform cumulative metrics to delta (required for some Elasticsearch visualizations)
+  cumulativetodelta:
+    include:
+      match_type: regexp
+      metrics:
+        - ".*"
+
+exporters:
+  # Elasticsearch exporter for all signals
+  elasticsearch:
+    endpoint: http://elasticsearch:9200
+    mapping:
+      mode: otel
+    retry:
+      enabled: true
+      max_retries: 3
+      initial_interval: 100ms
+      max_interval: 1m
+    flush:
+      bytes: 5000000
+      interval: 5s
+
+  # Debug exporter for troubleshooting
+  debug:
+    verbosity: basic
+
+service:
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      address: 0.0.0.0:8888
+
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resource, elasticapm]
+      exporters: [elasticsearch, debug]
+
+    metrics:
+      receivers: [otlp, hostmetrics]
+      processors: [memory_limiter, cumulativetodelta, batch, resource]
+      exporters: [elasticsearch]
+
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resource]
+      exporters: [elasticsearch, debug]

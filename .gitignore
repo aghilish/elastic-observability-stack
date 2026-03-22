@@ -1,0 +1,19 @@
+# Environment files
+.env
+
+# Docker
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Data directories (if mounted locally)
+data/
+elasticsearch-data/
